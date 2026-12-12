@@ -1,0 +1,99 @@
+services:
+  auth:
+    build: .
+    command: uvicorn services.auth.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DB_HOST: postgres
+      DB_USER: shop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  inventory:
+    build: .
+    command: uvicorn services.inventory.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DB_HOST: postgres
+      DB_USER: shop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  orders:
+    build: .
+    command: uvicorn services.orders.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DB_HOST: postgres
+      DB_USER: shop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      catalog:
+        condition: service_started
+    restart: unless-stopped
+
+  mock-payment:
+    build: .
+    command: uvicorn services.mock-payment.main:app --host 0.0.0.0 --port 8000
+    restart: unless-stopped
+
+  payments:
+    build: .
+    command: uvicorn services.payments.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DB_HOST: postgres
+      DB_USER: shop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      RABBITMQ_URL: amqp://shop:${RABBITMQ_PASSWORD}@rabbitmq:5672/	
+    depends_on:
+      postgres:
+        condition: service_healthy
+      orders:
+        condition: service_started
+      mock-payment:
+        condition: service_started
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: shop
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  notifications:
+    build: .
+    command: python -u -m services.notifications.main
+    environment:
+      DB_HOST: postgres
+      DB_USER: shop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_URL: amqp://shop:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:
+
+
+
